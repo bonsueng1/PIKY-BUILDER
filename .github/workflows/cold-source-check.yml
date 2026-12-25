@@ -1,0 +1,64 @@
+name: Cold source readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cold-source-check.yml'
+permissions: {}
+concurrency:
+  group: cold-source-check
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository_owner == 'bonsueng1' && github.actor == 'bonsueng1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Retrieve authorized source in temporary workspace
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PIKY_SOURCE_READ_TOKEN }}
+          SOURCE_REPO: ${{ secrets.PIKY_SOURCE_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/cold-source-check"
+          mkdir -p "$work"
+          [[ -n "$GH_TOKEN" && "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          if ! {
+            test "$(gh api "repos/$SOURCE_REPO" --jq .private)" = true &&
+            gh release download skel100-source --repo "$SOURCE_REPO" --pattern SKEL100.apk --dir "$work" &&
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$SOURCE_REPO/contents/.ci/quality-stage.py?ref=1701c64138f44f919ce08fe0463440428f173992" > "$work/stage.py" &&
+            test "$(git hash-object "$work/stage.py")" = 0855e84f30cadad253802afc058d1af620458d4b &&
+            printf '%s  %s\n' 49c5716f59dbd83f9682548df2e0dc85d338d39fe6f0cf9427eba122f676d1d2 "$work/SKEL100.apk" | sha256sum --check --status
+          } > "$work/retrieval.log" 2>&1; then
+            echo 'Source retrieval or integrity check failed. Private details were not printed.'
+            exit 1
+          fi
+          echo 'Pinned original source and preparation script verified.'
+      - name: Validate reconstruction without cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/cold-source-check"
+          if ! {
+            python3 -m venv "$work/venv" &&
+            "$work/venv/bin/python" -m pip install --disable-pip-version-check Pillow==11.3.0 &&
+            "$work/venv/bin/python" "$work/stage.py" "$work/SKEL100.apk" "$work/prepared" &&
+            test -s "$work/prepared/Materials.json" &&
+            test -s "$work/prepared/workshop.hdr" &&
+            test -s "$work/prepared/Models/piky/model.glb" &&
+            test -s "$work/prepared/Models/door/model.glb"
+          } > "$work/prepare.log" 2>&1; then
+            echo 'Cold source preparation failed. Private details were not printed.'
+            exit 1
+          fi
+          echo 'Prepared source reconstruction passed without cache.'
+      - name: Discard private temporary files
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/cold-source-check"
+          echo 'No cache, artifact, or public release created.'
