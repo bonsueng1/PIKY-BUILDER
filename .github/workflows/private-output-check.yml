@@ -1,0 +1,39 @@
+name: Private APK output check
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: private-output-check
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'bonsueng1/PIKY-BUILDER' && github.actor == 'bonsueng1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify private destination using a harmless test file
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PIKY_APK_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          repo=bonsueng1/PIKY-APK
+          tag="output-check-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo 'Output credential is not configured.'
+            exit 1
+          fi
+          printf '%s\n' 'PIKY private output test. No game data.' > "$work/connection-check.txt"
+          if ! {
+            test "$(gh api "repos/$repo" --jq .private)" = true &&
+            gh release create "$tag" "$work/connection-check.txt" --repo "$repo" --target main --prerelease --latest=false --title "Private output connection test" --notes "Harmless connection test. No APK or game assets." &&
+            gh release download "$tag" --repo "$repo" --pattern connection-check.txt --dir "$work/download" &&
+            cmp "$work/connection-check.txt" "$work/download/connection-check.txt"
+          } > "$work/check.log" 2>&1; then
+            echo 'Private output check failed; verify destination and token permissions.'
+            exit 1
+          fi
+          echo 'Private release upload and download verified. No public artifact created.'
