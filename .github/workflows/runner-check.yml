@@ -1,0 +1,20 @@
+name: Build runner readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/runner-check.yml'
+permissions: {}
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify build host prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          git --version
+          docker --version
+          printf 'Runner prerequisites available. No private files or credentials used.\n'
