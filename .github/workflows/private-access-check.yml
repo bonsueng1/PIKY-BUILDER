@@ -1,0 +1,34 @@
+name: Private source connection check
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository_owner == 'bonsueng1' && github.actor == 'bonsueng1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify read-only connection without downloading source
+        shell: bash
+        env:
+          SOURCE_TOKEN: ${{ secrets.PIKY_SOURCE_READ_TOKEN }}
+          SOURCE_REPO: ${{ secrets.PIKY_SOURCE_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SOURCE_TOKEN" || -z "$SOURCE_REPO" ]]; then
+            echo 'Source connection secrets are not configured.'
+            exit 1
+          fi
+          if [[ ! "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo 'Invalid repository identifier.'
+            exit 1
+          fi
+          if curl --silent --fail --output /dev/null --max-time 30 \
+            --header "Authorization: Bearer $SOURCE_TOKEN" \
+            --header 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/$SOURCE_REPO/commits/main"; then
+            echo 'Read-only source connection available. No source or credentials published.'
+          else
+            echo 'Source connection failed. Verify the token scope and expiration.'
+            exit 1
+          fi
