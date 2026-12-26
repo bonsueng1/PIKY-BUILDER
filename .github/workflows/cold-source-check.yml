@@ -1,18 +1,15 @@
 name: Cold source readiness
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/cold-source-check.yml'
 permissions: {}
 concurrency:
   group: cold-source-check
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main' && github.repository_owner == 'bonsueng1' && github.actor == 'bonsueng1'
+    if: github.ref == 'refs/heads/main' && github.repository == 'bonsueng1/PIKY-BUILDER' && github.actor == 'bonsueng1'
     runs-on: ubuntu-latest
+    environment: PIKY-BUILD
     timeout-minutes: 25
     steps:
       - name: Retrieve authorized source in temporary workspace
