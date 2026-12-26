@@ -9,6 +9,7 @@ jobs:
   verify:
     if: github.ref == 'refs/heads/main' && github.repository == 'bonsueng1/PIKY-BUILDER' && github.actor == 'bonsueng1'
     runs-on: ubuntu-latest
+    environment: PIKY-BUILD
     timeout-minutes: 3
     steps:
       - name: Verify private destination using a harmless test file
