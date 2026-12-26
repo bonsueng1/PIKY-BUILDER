@@ -1,0 +1,16 @@
+name: Environment protection check
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'bonsueng1/PIKY-BUILDER' && github.ref == 'refs/heads/main' && github.actor == 'bonsueng1'
+    runs-on: ubuntu-latest
+    environment: PIKY-BUILD
+    timeout-minutes: 2
+    steps:
+      - name: Confirm approved execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'Protected environment job executed. No secrets, source files, or APK were accessed.'
