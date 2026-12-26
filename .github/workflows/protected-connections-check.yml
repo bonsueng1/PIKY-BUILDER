@@ -1,0 +1,57 @@
+name: Protected connections check
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: protected-connections-check
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'bonsueng1/PIKY-BUILDER' && github.ref == 'refs/heads/main' && github.actor == 'bonsueng1'
+    runs-on: ubuntu-latest
+    environment: PIKY-BUILD
+    timeout-minutes: 5
+    steps:
+      - name: Verify private source connection
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PIKY_SOURCE_READ_TOKEN }}
+          SOURCE_REPO: ${{ secrets.PIKY_SOURCE_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" || "$SOURCE_REPO" != bonsueng1/PIKY-UNITY ]]; then
+            echo 'Source credentials or repository configuration missing or incorrect.'
+            exit 1
+          fi
+          if ! { test "$(gh api "repos/$SOURCE_REPO" --jq .private)" = true &&
+            gh api "repos/$SOURCE_REPO/commits/main" --silent; } 2>/dev/null; then
+            echo 'Private source connection failed.'
+            exit 1
+          fi
+          echo 'Private source connection verified.'
+      - name: Verify private APK output connection
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PIKY_APK_WRITE_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          repo=bonsueng1/PIKY-APK
+          tag="protected-output-check-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo 'Output credential missing.'
+            exit 1
+          fi
+          printf '%s\n' 'PIKY protected output test. No game data.' > "$work/connection-check.txt"
+          if ! {
+            test "$(gh api "repos/$repo" --jq .private)" = true &&
+            gh release create "$tag" "$work/connection-check.txt" --repo "$repo" --target main --prerelease --latest=false --title "Protected output connection test" --notes "Harmless connection test. No APK or game assets." &&
+            gh release download "$tag" --repo "$repo" --pattern connection-check.txt --dir "$work/download" &&
+            cmp "$work/connection-check.txt" "$work/download/connection-check.txt"
+          } > "$work/check.log" 2>&1; then
+            echo 'Private output connection failed; check the output token scope.'
+            exit 1
+          fi
+          echo 'Private output upload and download verified. No public artifact created.'
